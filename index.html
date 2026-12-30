@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>极简饮食记热量</title>
+  <style>
+    :root {
+      --bg: #f4f6f5;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #6b7280;
+      --primary: #10b981;
+      --primary-dark: #059669;
+      --warn: #ef4444;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px 14px 48px;
+    }
+    .app { max-width: 560px; margin: 0 auto; }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    h1 { font-size: 20px; margin: 0; }
+    .date-picker {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 13px;
+      background: #fff;
+      color: var(--text);
+    }
+    .card {
+      background: var(--card);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+      margin-bottom: 14px;
+    }
+    .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+    .label { font-size: 12px; color: var(--muted); }
+    .val { font-size: 19px; font-weight: 700; margin-top: 4px; }
+    .val.green { color: var(--primary-dark); }
+    .val.red { color: var(--warn); }
+    .progress-wrap { margin-top: 12px; }
+    .progress-bg { height: 10px; background: #e5e7eb; border-radius: 999px; overflow: hidden; }
+    .progress-bar { height: 100%; background: var(--primary); transition: width 0.25s; }
+    .progress-bar.over { background: var(--warn); }
+    .target-edit { font-size: 12px; color: var(--primary-dark); text-decoration: underline; cursor: pointer; }
+    .meal-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+    .meal-tabs button {
+      border: 1px solid var(--border);
+      background: #f9fafb;
+      color: var(--text);
+      padding: 8px 4px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .meal-tabs button.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    input, button {
+      font-family: inherit;
+      font-size: 15px;
+      border-radius: 10px;
+    }
+    .quick-input {
+      width: 100%;
+      border: 1px solid var(--border);
+      padding: 12px;
+      background: #fff;
+      margin-bottom: 8px;
+    }
+    .preview-box {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+      margin-bottom: 10px;
+      display: none;
+    }
+    .preview-box.warn { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+    .manual-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+    .manual-row input { width: 100%; border: 1px solid var(--border); padding: 10px; font-size: 14px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .chip {
+      font-size: 12px;
+      padding: 5px 9px;
+      background: #f3f4f6;
+      border-radius: 999px;
+      color: #374151;
+      border: none;
+    }
+    button.primary {
+      width: 100%;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      padding: 12px;
+      font-weight: 600;
+    }
+    button.ghost {
+      background: #f9fafb;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 10px;
+      font-size: 13px;
+    }
+    .meal-group-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      margin: 10px 0 4px;
+    }
+    .item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid #f0f1f3;
+      gap: 8px;
+    }
+    .item:last-child { border-bottom: none; }
+    .item-title { font-size: 15px; font-weight: 600; }
+    .item-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .item-right { text-align: right; display: flex; align-items: center; gap: 8px; }
+    .kcal { font-weight: 700; font-size: 15px; }
+    .del-btn {
+      font-size: 12px;
+      padding: 4px 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      border-radius: 6px;
+      color: var(--muted);
+    }
+    .toolbar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="top-bar">
+      <h1>饮食记热量</h1>
+      <input type="date" id="currentDate" class="date-picker" onchange="render()" />
+    </div>
+
+    <div class="card">
+      <div class="summary">
+        <div>
+          <div class="label">目标 <span class="target-edit" onclick="editTarget()">修改</span></div>
+          <div class="val" id="sumTarget">1800</div>
+        </div>
+        <div>
+          <div class="label">已摄入</div>
+          <div class="val green" id="sumIn">0</div>
+        </div>
+        <div>
+          <div class="label" id="remainLabel">还可吃</div>
+          <div class="val" id="sumRemain">1800</div>
+        </div>
+      </div>
+      <div class="progress-wrap">
+        <div class="progress-bg"><div class="progress-bar" id="progressBar" style="width:0%"></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="meal-tabs">
+        <button type="button" data-meal="早餐" class="active" onclick="setMeal('早餐')">早餐</button>
+        <button type="button" data-meal="午餐" onclick="setMeal('午餐')">午餐</button>
+        <button type="button" data-meal="晚餐" onclick="setMeal('晚餐')">晚餐</button>
+        <button type="button" data-meal="加餐" onclick="setMeal('加餐')">加餐</button>
+      </div>
+
+      <input id="quickInput" class="quick-input" type="text" placeholder="输入如：1杯珍珠奶茶、1块芝士蛋糕、1份意面、200g菠菜" oninput="onQuickInput()" />
+
+      <div class="chips">
+        <button type="button" class="chip" onclick="fillExample('1杯珍珠奶茶')">1杯珍珠奶茶</button>
+        <button type="button" class="chip" onclick="fillExample('1块芝士蛋糕')">1块芝士蛋糕</button>
+        <button type="button" class="chip" onclick="fillExample('1个牛角包')">1个牛角包</button>
+        <button type="button" class="chip" onclick="fillExample('10颗车厘子')">10颗车厘子</button>
+        <button type="button" class="chip" onclick="fillExample('1份肉酱意面')">1份肉酱意面</button>
+      </div>
+
+      <div id="previewBox" class="preview-box"></div>
+
+      <div class="manual-row">
+        <input id="customName" type="text" placeholder="食物名称（可微调）" />
+        <input id="customKcal" type="number" step="1" min="0" placeholder="热量 kcal（可改）" inputmode="numeric" />
+      </div>
+
+      <button type="button" class="primary" onclick="addRecord()">记入今日饮食</button>
+    </div>
+
+    <div class="card">
+      <div class="label" style="margin-bottom:4px;">当日饮食明细</div>
+      <div id="listBox"></div>
+      <div class="toolbar">
+        <button type="button" class="ghost" onclick="exportCSV()">导出 CSV</button>
+        <button type="button" class="ghost" onclick="clearToday()">清空当日</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const RECORDS_KEY = 'mini_food_records_v1';
+    const TARGET_KEY = 'mini_food_target_v1';
+    const MEALS = ['早餐', '午餐', '晚餐', '加餐'];
+    let currentMeal = '早餐';
+
+    // 全品类日常食物词库：kcalPer100g + 常见单位对应克数
+    const FOOD_DB = [
+      // 猪肉系与加工肉
+      { keys: ['五花肉', '猪五花'], name: '五花肉', kcal100: 518, unit: '块', unitG: 40 },
+      { keys: ['猪里脊', '里脊肉', '里脊'], name: '猪里脊', kcal100: 155, unit: '份', unitG: 100 },
+      { keys: ['梅花肉', '猪梅花'], name: '梅花肉', kcal100: 240, unit: '份', unitG: 100 },
+      { keys: ['排骨', '猪排骨', '糖醋排骨'], name: '排骨', kcal100: 278, unit: '块', unitG: 60 },
+      { keys: ['猪蹄', '猪手', '卤猪蹄'], name: '猪蹄', kcal100: 260, unit: '只', unitG: 200 },
+      { keys: ['叉烧', '叉烧肉'], name: '叉烧肉', kcal100: 280, unit: '片', unitG: 50 },
+      { keys: ['猪肝'], name: '猪肝', kcal100: 129, unit: '份', unitG: 100 },
+      { keys: ['猪心'], name: '猪心', kcal100: 119, unit: '份', unitG: 100 },
+      { keys: ['猪肚'], name: '猪肚', kcal100: 93, unit: '份', unitG: 100 },
+      { keys: ['腊肉'], name: '腊肉', kcal100: 550, unit: '片', unitG: 30 },
+      { keys: ['腊肠', '香肠'], name: '香肠/腊肠', kcal100: 480, unit: '根', unitG: 45 },
+      { keys: ['火腿肠'], name: '火腿肠', kcal100: 290, unit: '根', unitG: 50 },
+      { keys: ['培根'], name: '培根', kcal100: 400, unit: '片', unitG: 20 },
+      { keys: ['午餐肉'], name: '午餐肉', kcal100: 320, unit: '片', unitG: 40 },
+      { keys: ['瘦猪肉', '瘦肉', '猪肉'], name: '瘦猪肉', kcal100: 143, unit: '份', unitG: 100 },
+
+      // 牛肉系
+      { keys: ['牛腩'], name: '牛腩', kcal100: 265, unit: '块', unitG: 50 },
+      { keys: ['肥牛', '肥牛卷'], name: '肥牛', kcal100: 315, unit: '份', unitG: 100 },
+      { keys: ['牛腱', '牛腱子'], name: '牛腱', kcal100: 172, unit: '份', unitG: 100 },
+      { keys: ['牛排'], name: '牛排', kcal100: 200, unit: '份', unitG: 150 },
+      { keys: ['酱牛肉'], name: '酱牛肉', kcal100: 246, unit: '片', unitG: 30 },
+      { keys: ['牛肉丸'], name: '牛肉丸', kcal100: 185, unit: '颗', unitG: 20 },
+      { keys: ['牛肉干'], name: '牛肉干', kcal100: 330, unit: '份', unitG: 50 },
+      { keys: ['瘦牛肉', '牛肉'], name: '瘦牛肉(熟)', kcal100: 125, unit: '份', unitG: 100 },
+
+      // 禽类系
+      { keys: ['鸡翅根'], name: '鸡翅根', kcal100: 180, unit: '个', unitG: 55 },
+      { keys: ['鸡翅', '烤鸡翅', '可乐鸡翅', '烤翅'], name: '鸡翅', kcal100: 220, unit: '个', unitG: 50 },
+      { keys: ['鸡爪', '凤爪', '卤鸡爪'], name: '鸡爪', kcal100: 254, unit: '只', unitG: 35 },
+      { keys: ['鸡胸肉', '鸡胸'], name: '鸡胸肉(熟)', kcal100: 133, unit: '块', unitG: 120 },
+      { keys: ['鸡腿'], name: '鸡腿', kcal100: 180, unit: '个', unitG: 120 },
+      { keys: ['烤鸭', '北京烤鸭'], name: '烤鸭', kcal100: 350, unit: '片', unitG: 30 },
+      { keys: ['鸭翅'], name: '鸭翅', kcal100: 210, unit: '只', unitG: 50 },
+      { keys: ['鸭血'], name: '鸭血', kcal100: 52, unit: '块', unitG: 50 },
+      { keys: ['鸭肉'], name: '鸭肉', kcal100: 240, unit: '份', unitG: 100 },
+      { keys: ['鹅肉'], name: '鹅肉', kcal100: 251, unit: '份', unitG: 100 },
+      { keys: ['火鸡肉'], name: '火鸡肉', kcal100: 135, unit: '份', unitG: 100 },
+
+      // 羊肉系
+      { keys: ['羊蝎子'], name: '羊蝎子', kcal100: 210, unit: '块', unitG: 100 },
+      { keys: ['羊排'], name: '羊排', kcal100: 290, unit: '根', unitG: 80 },
+      { keys: ['羊肉串'], name: '羊肉串', kcal100: 260, unit: '串', unitG: 40 },
+      { keys: ['羊肉片'], name: '羊肉片', kcal100: 230, unit: '份', unitG: 100 },
+      { keys: ['羊肉'], name: '羊肉', kcal100: 203, unit: '份', unitG: 100 },
+
+      // 海鲜水产系
+      { keys: ['大闸蟹', '螃蟹', '蟹'], name: '螃蟹', kcal100: 97, unit: '只', unitG: 150 },
+      { keys: ['基围虾', '大虾'], name: '大虾/基围虾', kcal100: 93, unit: '只', unitG: 25 },
+      { keys: ['虾仁', '虾'], name: '虾仁', kcal100: 99, unit: '只', unitG: 15 },
+      { keys: ['生蚝'], name: '生蚝', kcal100: 68, unit: '只', unitG: 30 },
+      { keys: ['扇贝'], name: '扇贝', kcal100: 60, unit: '只', unitG: 35 },
+      { keys: ['花甲', '蛤蜊'], name: '花甲/蛤蜊', kcal100: 62, unit: '份', unitG: 150 },
+      { keys: ['鱿鱼', '墨鱼'], name: '鱿鱼', kcal100: 75, unit: '份', unitG: 100 },
+      { keys: ['带鱼'], name: '带鱼', kcal100: 127, unit: '段', unitG: 100 },
+      { keys: ['鲈鱼'], name: '鲈鱼', kcal100: 105, unit: '份', unitG: 150 },
+      { keys: ['鳕鱼'], name: '鳕鱼', kcal100: 88, unit: '份', unitG: 150 },
+      { keys: ['鲫鱼'], name: '鲫鱼', kcal100: 108, unit: '份', unitG: 150 },
+      { keys: ['三文鱼'], name: '三文鱼', kcal100: 139, unit: '份', unitG: 100 },
+      { keys: ['虾滑'], name: '虾滑', kcal100: 110, unit: '份', unitG: 100 },
+      { keys: ['鱼丸'], name: '鱼丸', kcal100: 125, unit: '颗', unitG: 20 },
+
+      // 蛋奶豆制品
+      { keys: ['鹌鹑蛋'], name: '鹌鹑蛋', kcal100: 155, unit: '颗', unitG: 10 },
+      { keys: ['鸡蛋清', '蛋白'], name: '蛋白', kcal100: 52, unit: '个', unitG: 33 },
+      { keys: ['蛋黄'], name: '蛋黄', kcal100: 328, unit: '个', unitG: 17 },
+      { keys: ['水煮蛋', '煮蛋', '鸡蛋'], name: '鸡蛋', kcal100: 144, unit: '个', unitG: 50 },
+      { keys: ['煎蛋', '荷包蛋'], name: '煎蛋', kcal100: 200, unit: '个', unitG: 55 },
+      { keys: ['卤蛋', '茶叶蛋'], name: '茶叶蛋/卤蛋', kcal100: 150, unit: '个', unitG: 55 },
+      { keys: ['芝士片', '奶酪片', '芝士', '奶酪'], name: '芝士/奶酪', kcal100: 320, unit: '片', unitG: 20 },
+      { keys: ['千张', '百叶'], name: '千张/百叶', kcal100: 210, unit: '张', unitG: 60 },
+      { keys: ['油豆腐'], name: '油豆腐', kcal100: 244, unit: '个', unitG: 25 },
+      { keys: ['冻豆腐'], name: '冻豆腐', kcal100: 95, unit: '块', unitG: 50 },
+      { keys: ['嫩豆腐', '豆腐'], name: '豆腐', kcal100: 82, unit: '块', unitG: 150 },
+      { keys: ['豆干', '香干'], name: '豆干', kcal100: 140, unit: '块', unitG: 30 },
+      { keys: ['腐竹'], name: '腐竹', kcal100: 459, unit: '根', unitG: 25 },
+
+      // 绿叶菜
+      { keys: ['蒜蓉菠菜', '菠菜'], name: '菠菜', kcal100: 23, unit: '份', unitG: 150 },
+      { keys: ['油麦菜'], name: '油麦菜', kcal100: 15, unit: '把', unitG: 150 },
+      { keys: ['生菜'], name: '生菜', kcal100: 15, unit: '份', unitG: 150 },
+      { keys: ['空心菜', '蕹菜'], name: '空心菜', kcal100: 20, unit: '份', unitG: 150 },
+      { keys: ['小白菜', '青江菜', '上海青'], name: '小白菜', kcal100: 15, unit: '棵', unitG: 120 },
+      { keys: ['娃娃菜'], name: '娃娃菜', kcal100: 17, unit: '棵', unitG: 150 },
+      { keys: ['大白菜', '黄芽白', '白菜'], name: '大白菜', kcal100: 17, unit: '份', unitG: 150 },
+      { keys: ['菜心', '菜苔'], name: '菜心', kcal100: 22, unit: '份', unitG: 150 },
+      { keys: ['芥蓝'], name: '芥蓝', kcal100: 24, unit: '份', unitG: 150 },
+      { keys: ['芹菜', '西芹'], name: '芹菜', kcal100: 14, unit: '根', unitG: 120 },
+      { keys: ['韭菜'], name: '韭菜', kcal100: 26, unit: '把', unitG: 120 },
+      { keys: ['茼蒿'], name: '茼蒿', kcal100: 21, unit: '份', unitG: 150 },
+      { keys: ['苋菜'], name: '苋菜', kcal100: 25, unit: '份', unitG: 150 },
+      { keys: ['蒜蓉西蓝花', '蒜蓉西兰花', '西兰花', '西蓝花'], name: '西兰花', kcal100: 34, unit: '份', unitG: 150 },
+      { keys: ['干锅花菜'], name: '干锅花菜', kcal100: 110, unit: '份', unitG: 250 },
+      { keys: ['花菜', '菜花'], name: '花菜', kcal100: 25, unit: '份', unitG: 150 },
+
+      // 瓜果/豆芽/根茎/菌菇
+      { keys: ['黄瓜'], name: '黄瓜', kcal100: 16, unit: '根', unitG: 150 },
+      { keys: ['番茄', '西红柿'], name: '西红柿', kcal100: 18, unit: '个', unitG: 150 },
+      { keys: ['茄子'], name: '茄子', kcal100: 25, unit: '根', unitG: 150 },
+      { keys: ['冬瓜'], name: '冬瓜', kcal100: 11, unit: '块', unitG: 150 },
+      { keys: ['丝瓜'], name: '丝瓜', kcal100: 20, unit: '根', unitG: 180 },
+      { keys: ['苦瓜'], name: '苦瓜', kcal100: 19, unit: '根', unitG: 180 },
+      { keys: ['南瓜'], name: '南瓜', kcal100: 23, unit: '块', unitG: 150 },
+      { keys: ['青椒', '彩椒', '甜椒'], name: '彩椒/青椒', kcal100: 25, unit: '个', unitG: 120 },
+      { keys: ['豆芽', '绿豆芽', '黄豆芽'], name: '豆芽', kcal100: 18, unit: '份', unitG: 150 },
+      { keys: ['四季豆', '芸豆', '豇豆', '长豆角', '豆角'], name: '豆角/四季豆', kcal100: 34, unit: '份', unitG: 150 },
+      { keys: ['荷兰豆', '豌豆'], name: '荷兰豆', kcal100: 35, unit: '份', unitG: 120 },
+      { keys: ['胡萝卜'], name: '胡萝卜', kcal100: 37, unit: '根', unitG: 120 },
+      { keys: ['白萝卜'], name: '白萝卜', kcal100: 21, unit: '块', unitG: 150 },
+      { keys: ['莲藕', '藕片'], name: '莲藕', kcal100: 73, unit: '节', unitG: 150 },
+      { keys: ['山药'], name: '山药', kcal100: 57, unit: '段', unitG: 150 },
+      { keys: ['土豆泥'], name: '土豆泥', kcal100: 113, unit: '份', unitG: 150 },
+      { keys: ['土豆', '马铃薯'], name: '土豆', kcal100: 81, unit: '个', unitG: 150 },
+      { keys: ['烤红薯'], name: '烤红薯', kcal100: 100, unit: '个', unitG: 200 },
+      { keys: ['红薯', '地瓜'], name: '红薯', kcal100: 86, unit: '个', unitG: 150 },
+      { keys: ['玉米'], name: '玉米', kcal100: 112, unit: '根', unitG: 160 },
+      { keys: ['香菇'], name: '香菇', kcal100: 27, unit: '朵', unitG: 20 },
+      { keys: ['金针菇'], name: '金针菇', kcal100: 32, unit: '把', unitG: 120 },
+      { keys: ['平菇', '杏鲍菇', '蘑菇'], name: '菌菇类', kcal100: 28, unit: '份', unitG: 150 },
+      { keys: ['黑木耳', '木耳'], name: '木耳(泡发)', kcal100: 27, unit: '份', unitG: 100 },
+      { keys: ['海带'], name: '海带', kcal100: 13, unit: '份', unitG: 120 },
+
+      // 中餐主食、粉面与外卖小吃
+      { keys: ['蛋炒饭'], name: '蛋炒饭', kcal100: 183, unit: '碗', unitG: 250 },
+      { keys: ['煲仔饭'], name: '煲仔饭', kcal100: 165, unit: '份', unitG: 350 },
+      { keys: ['黄焖鸡'], name: '黄焖鸡(含饭)', kcal100: 155, unit: '份', unitG: 400 },
+      { keys: ['隆江猪脚饭', '猪脚饭'], name: '猪脚饭', kcal100: 180, unit: '份', unitG: 420 },
+      { keys: ['白米饭', '米饭'], name: '米饭', kcal100: 116, unit: '碗', unitG: 150 },
+      { keys: ['糙米饭', '杂粮饭'], name: '杂粮饭', kcal100: 114, unit: '碗', unitG: 150 },
+      { keys: ['白粥', '大米粥', '粥'], name: '白粥', kcal100: 46, unit: '碗', unitG: 250 },
+      { keys: ['小米粥'], name: '小米粥', kcal100: 46, unit: '碗', unitG: 250 },
+      { keys: ['牛肉面'], name: '牛肉面', kcal100: 140, unit: '碗', unitG: 400 },
+      { keys: ['拌面', '热干面'], name: '拌面/热干面', kcal100: 185, unit: '碗', unitG: 300 },
+      { keys: ['酸辣粉'], name: '酸辣粉', kcal100: 145, unit: '碗', unitG: 350 },
+      { keys: ['螺蛳粉'], name: '螺蛳粉', kcal100: 155, unit: '碗', unitG: 450 },
+      { keys: ['凉皮'], name: '凉皮', kcal100: 118, unit: '份', unitG: 300 },
+      { keys: ['麻辣烫'], name: '麻辣烫', kcal100: 115, unit: '碗', unitG: 450 },
+      { keys: ['关东煮'], name: '关东煮', kcal100: 90, unit: '份', unitG: 300 },
+      { keys: ['挂面', '汤面', '面条'], name: '熟面条', kcal100: 110, unit: '碗', unitG: 200 },
+      { keys: ['米粉', '米线', '河粉'], name: '米粉/河粉', kcal100: 115, unit: '碗', unitG: 250 },
+      { keys: ['肠粉'], name: '肠粉', kcal100: 135, unit: '份', unitG: 200 },
+      { keys: ['馄饨', '抄手', '云吞'], name: '馄饨', kcal100: 140, unit: '碗', unitG: 250 },
+      { keys: ['水饺', '饺子'], name: '水饺', kcal100: 210, unit: '个', unitG: 20 },
+      { keys: ['小笼包'], name: '小笼包', kcal100: 230, unit: '个', unitG: 30 },
+      { keys: ['生煎包', '生煎'], name: '生煎包', kcal100: 265, unit: '个', unitG: 45 },
+      { keys: ['烧麦'], name: '烧麦', kcal100: 220, unit: '个', unitG: 40 },
+      { keys: ['肉夹馍'], name: '肉夹馍', kcal100: 250, unit: '个', unitG: 160 },
+      { keys: ['手抓饼'], name: '手抓饼', kcal100: 305, unit: '张', unitG: 120 },
+      { keys: ['烤冷面'], name: '烤冷面', kcal100: 195, unit: '份', unitG: 220 },
+      { keys: ['臭豆腐'], name: '臭豆腐', kcal100: 220, unit: '份', unitG: 150 },
+      { keys: ['馒头'], name: '馒头', kcal100: 223, unit: '个', unitG: 100 },
+      { keys: ['花卷'], name: '花卷', kcal100: 217, unit: '个', unitG: 100 },
+      { keys: ['肉包', '包子'], name: '肉包', kcal100: 227, unit: '个', unitG: 100 },
+      { keys: ['菜包'], name: '菜包', kcal100: 180, unit: '个', unitG: 90 },
+      { keys: ['油条'], name: '油条', kcal100: 388, unit: '根', unitG: 60 },
+      { keys: ['煎饼果子'], name: '煎饼果子', kcal100: 230, unit: '个', unitG: 260 },
+      { keys: ['燕麦', '麦片'], name: '燕麦片(干)', kcal100: 377, unit: '勺', unitG: 15 },
+
+      // 中餐家常菜
+      { keys: ['番茄炒蛋', '西红柿炒鸡蛋'], name: '番茄炒蛋', kcal100: 115, unit: '份', unitG: 200 },
+      { keys: ['青椒肉丝'], name: '青椒肉丝', kcal100: 145, unit: '份', unitG: 220 },
+      { keys: ['酸辣土豆丝'], name: '酸辣土豆丝', kcal100: 110, unit: '份', unitG: 200 },
+      { keys: ['地三鲜'], name: '地三鲜', kcal100: 140, unit: '份', unitG: 220 },
+      { keys: ['宫保鸡丁'], name: '宫保鸡丁', kcal100: 165, unit: '份', unitG: 220 },
+      { keys: ['鱼香肉丝'], name: '鱼香肉丝', kcal100: 155, unit: '份', unitG: 220 },
+      { keys: ['回锅肉'], name: '回锅肉', kcal100: 295, unit: '份', unitG: 200 },
+      { keys: ['小炒肉'], name: '小炒肉', kcal100: 235, unit: '份', unitG: 200 },
+      { keys: ['红烧肉'], name: '红烧肉', kcal100: 360, unit: '块', unitG: 40 },
+      { keys: ['麻婆豆腐'], name: '麻婆豆腐', kcal100: 120, unit: '份', unitG: 220 },
+      { keys: ['水煮鱼'], name: '水煮鱼', kcal100: 165, unit: '份', unitG: 300 },
+      { keys: ['酸菜鱼'], name: '酸菜鱼', kcal100: 125, unit: '份', unitG: 300 },
+      { keys: ['毛血旺'], name: '毛血旺', kcal100: 155, unit: '份', unitG: 300 },
+      { keys: ['清蒸鱼', '蒸鱼'], name: '清蒸鱼', kcal100: 115, unit: '份', unitG: 200 },
+
+      // 西餐与快餐
+      { keys: ['肉酱意面', '肉酱面'], name: '肉酱意面', kcal100: 160, unit: '份', unitG: 300 },
+      { keys: ['奶油培根意面'], name: '奶油培根意面', kcal100: 200, unit: '份', unitG: 300 },
+      { keys: ['意大利面', '意面'], name: '意面', kcal100: 150, unit: '份', unitG: 280 },
+      { keys: ['鸡胸肉沙拉'], name: '鸡胸肉沙拉', kcal100: 95, unit: '份', unitG: 260 },
+      { keys: ['凯撒沙拉'], name: '凯撒沙拉', kcal100: 145, unit: '份', unitG: 250 },
+      { keys: ['沙拉'], name: '蔬菜沙拉', kcal100: 65, unit: '份', unitG: 220 },
+      { keys: ['三明治'], name: '三明治', kcal100: 245, unit: '个', unitG: 140 },
+      { keys: ['热狗'], name: '热狗', kcal100: 290, unit: '个', unitG: 110 },
+      { keys: ['麦乐鸡', '鸡块'], name: '鸡块', kcal100: 295, unit: '块', unitG: 18 },
+      { keys: ['鸡米花'], name: '鸡米花', kcal100: 310, unit: '份', unitG: 100 },
+      { keys: ['炸鸡'], name: '炸鸡', kcal100: 285, unit: '块', unitG: 110 },
+      { keys: ['塔可', 'Taco'], name: '塔可', kcal100: 226, unit: '个', unitG: 100 },
+      { keys: ['玉米浓汤'], name: '玉米浓汤', kcal100: 65, unit: '碗', unitG: 250 },
+      { keys: ['罗宋汤'], name: '罗宋汤', kcal100: 55, unit: '碗', unitG: 250 },
+      { keys: ['汉堡'], name: '汉堡', kcal100: 260, unit: '个', unitG: 180 },
+      { keys: ['披萨'], name: '披萨', kcal100: 266, unit: '片', unitG: 100 },
+      { keys: ['薯条'], name: '薯条', kcal100: 312, unit: '份', unitG: 100 },
+
+      // 烘焙、蛋糕与甜点
+      { keys: ['全麦面包', '全麦吐司'], name: '全麦面包', kcal100: 246, unit: '片', unitG: 35 },
+      { keys: ['吐司', '白面包', '面包'], name: '面包', kcal100: 265, unit: '片', unitG: 35 },
+      { keys: ['牛角包', '可颂'], name: '牛角包/可颂', kcal100: 406, unit: '个', unitG: 65 },
+      { keys: ['菠萝包'], name: '菠萝包', kcal100: 330, unit: '个', unitG: 90 },
+      { keys: ['贝果'], name: '贝果', kcal100: 257, unit: '个', unitG: 95 },
+      { keys: ['欧包'], name: '欧包', kcal100: 260, unit: '个', unitG: 120 },
+      { keys: ['甜甜圈'], name: '甜甜圈', kcal100: 420, unit: '个', unitG: 70 },
+      { keys: ['蛋挞'], name: '蛋挞', kcal100: 290, unit: '个', unitG: 55 },
+      { keys: ['泡芙'], name: '泡芙', kcal100: 310, unit: '个', unitG: 50 },
+      { keys: ['肉松小贝'], name: '肉松小贝', kcal100: 360, unit: '个', unitG: 65 },
+      { keys: ['华夫饼'], name: '华夫饼', kcal100: 320, unit: '块', unitG: 75 },
+      { keys: ['松饼'], name: '松饼', kcal100: 227, unit: '片', unitG: 60 },
+      { keys: ['芝士蛋糕', '乳酪蛋糕'], name: '芝士蛋糕', kcal100: 321, unit: '块', unitG: 100 },
+      { keys: ['提拉米苏'], name: '提拉米苏', kcal100: 295, unit: '块', unitG: 100 },
+      { keys: ['慕斯蛋糕', '慕斯'], name: '慕斯蛋糕', kcal100: 280, unit: '块', unitG: 100 },
+      { keys: ['千层蛋糕'], name: '千层蛋糕', kcal100: 310, unit: '块', unitG: 110 },
+      { keys: ['黑森林蛋糕', '黑森林'], name: '黑森林蛋糕', kcal100: 320, unit: '块', unitG: 100 },
+      { keys: ['奶油蛋糕', '蛋糕'], name: '奶油蛋糕', kcal100: 350, unit: '块', unitG: 100 },
+      { keys: ['布丁'], name: '布丁', kcal100: 130, unit: '杯', unitG: 100 },
+      { keys: ['冰淇淋', '雪糕'], name: '冰淇淋/雪糕', kcal100: 207, unit: '支', unitG: 80 },
+      { keys: ['蛋黄酥'], name: '蛋黄酥', kcal100: 410, unit: '个', unitG: 55 },
+      { keys: ['月饼'], name: '月饼', kcal100: 420, unit: '个', unitG: 80 },
+
+      // 奶茶、咖啡与饮品
+      { keys: ['珍珠奶茶'], name: '珍珠奶茶', kcal100: 110, unit: '杯', unitG: 500 },
+      { keys: ['芋泥波波奶茶', '芋泥奶茶'], name: '芋泥奶茶', kcal100: 120, unit: '杯', unitG: 500 },
+      { keys: ['杨枝甘露'], name: '杨枝甘露', kcal100: 85, unit: '杯', unitG: 450 },
+      { keys: ['柠檬茶'], name: '柠檬茶', kcal100: 42, unit: '杯', unitG: 500 },
+      { keys: ['果茶'], name: '果茶', kcal100: 48, unit: '杯', unitG: 500 },
+      { keys: ['奶茶'], name: '奶茶', kcal100: 95, unit: '杯', unitG: 450 },
+      { keys: ['冰美式', '美式', '黑咖啡'], name: '美式咖啡', kcal100: 5, unit: '杯', unitG: 350 },
+      { keys: ['燕麦拿铁'], name: '燕麦拿铁', kcal100: 48, unit: '杯', unitG: 350 },
+      { keys: ['拿铁'], name: '拿铁咖啡', kcal100: 45, unit: '杯', unitG: 350 },
+      { keys: ['卡布奇诺'], name: '卡布奇诺', kcal100: 42, unit: '杯', unitG: 300 },
+      { keys: ['摩卡'], name: '摩卡咖啡', kcal100: 78, unit: '杯', unitG: 350 },
+      { keys: ['澳白'], name: '澳白', kcal100: 50, unit: '杯', unitG: 240 },
+      { keys: ['热可可'], name: '热可可', kcal100: 75, unit: '杯', unitG: 300 },
+      { keys: ['纯牛奶', '牛奶'], name: '纯牛奶', kcal100: 65, unit: '杯', unitG: 250 },
+      { keys: ['酸奶碗'], name: '酸奶碗', kcal100: 120, unit: '碗', unitG: 250 },
+      { keys: ['酸奶'], name: '酸奶', kcal100: 72, unit: '杯', unitG: 150 },
+      { keys: ['无糖豆浆', '豆浆'], name: '豆浆', kcal100: 31, unit: '杯', unitG: 250 },
+      { keys: ['橙汁', '果汁'], name: '果汁', kcal100: 45, unit: '杯', unitG: 300 },
+      { keys: ['无糖可乐', '零度可乐', '苏打水'], name: '无糖饮料/苏打水', kcal100: 0, unit: '罐', unitG: 330 },
+      { keys: ['可乐', '雪碧'], name: '含糖汽水', kcal100: 43, unit: '罐', unitG: 330 },
+      { keys: ['酸梅汤'], name: '酸梅汤', kcal100: 45, unit: '杯', unitG: 300 },
+      { keys: ['啤酒'], name: '啤酒', kcal100: 43, unit: '听', unitG: 330 },
+      { keys: ['红酒'], name: '红酒', kcal100: 85, unit: '杯', unitG: 150 },
+
+      // 水果类
+      { keys: ['苹果'], name: '苹果', kcal100: 53, unit: '个', unitG: 180 },
+      { keys: ['香蕉'], name: '香蕉', kcal100: 93, unit: '根', unitG: 120 },
+      { keys: ['橙子'], name: '橙子', kcal100: 48, unit: '个', unitG: 150 },
+      { keys: ['梨'], name: '梨', kcal100: 51, unit: '个', unitG: 180 },
+      { keys: ['西瓜'], name: '西瓜', kcal100: 31, unit: '块', unitG: 200 },
+      { keys: ['哈密瓜'], name: '哈密瓜', kcal100: 34, unit: '块', unitG: 180 },
+      { keys: ['草莓'], name: '草莓', kcal100: 32, unit: '颗', unitG: 15 },
+      { keys: ['蓝莓'], name: '蓝莓', kcal100: 57, unit: '盒', unitG: 125 },
+      { keys: ['车厘子', '樱桃'], name: '车厘子/樱桃', kcal100: 63, unit: '颗', unitG: 10 },
+      { keys: ['葡萄', '提子'], name: '葡萄/提子', kcal100: 45, unit: '颗', unitG: 8 },
+      { keys: ['荔枝'], name: '荔枝', kcal100: 71, unit: '颗', unitG: 18 },
+      { keys: ['龙眼'], name: '龙眼', kcal100: 71, unit: '颗', unitG: 10 },
+      { keys: ['芒果'], name: '芒果', kcal100: 35, unit: '个', unitG: 220 },
+      { keys: ['菠萝'], name: '菠萝', kcal100: 44, unit: '块', unitG: 150 },
+      { keys: ['火龙果'], name: '火龙果', kcal100: 55, unit: '个', unitG: 280 },
+      { keys: ['猕猴桃', '奇异果'], name: '猕猴桃/奇异果', kcal100: 61, unit: '个', unitG: 90 },
+      { keys: ['水蜜桃', '桃子'], name: '桃子', kcal100: 42, unit: '个', unitG: 180 },
+      { keys: ['李子'], name: '李子', kcal100: 38, unit: '个', unitG: 50 },
+      { keys: ['柚子'], name: '柚子', kcal100: 42, unit: '瓣', unitG: 60 },
+      { keys: ['榴莲'], name: '榴莲', kcal100: 147, unit: '块', unitG: 100 },
+      { keys: ['木瓜'], name: '木瓜', kcal100: 39, unit: '份', unitG: 200 },
+      { keys: ['山竹'], name: '山竹', kcal100: 72, unit: '个', unitG: 50 },
+      { keys: ['百香果'], name: '百香果', kcal100: 97, unit: '个', unitG: 30 },
+      { keys: ['杨梅'], name: '杨梅', kcal100: 30, unit: '颗', unitG: 15 },
+      { keys: ['石榴'], name: '石榴', kcal100: 72, unit: '个', unitG: 150 },
+      { keys: ['牛油果'], name: '牛油果', kcal100: 160, unit: '个', unitG: 140 },
+
+      // 零食与坚果
+      { keys: ['薯片'], name: '薯片', kcal100: 540, unit: '袋', unitG: 60 },
+      { keys: ['爆米花'], name: '爆米花', kcal100: 410, unit: '份', unitG: 80 },
+      { keys: ['辣条'], name: '辣条', kcal100: 380, unit: '包', unitG: 50 },
+      { keys: ['猪肉脯'], name: '猪肉脯', kcal100: 350, unit: '片', unitG: 20 },
+      { keys: ['海苔'], name: '海苔', kcal100: 320, unit: '包', unitG: 5 },
+      { keys: ['黑巧克力'], name: '黑巧克力', kcal100: 540, unit: '块', unitG: 10 },
+      { keys: ['巧克力'], name: '巧克力', kcal100: 550, unit: '块', unitG: 10 },
+      { keys: ['果冻'], name: '果冻', kcal100: 65, unit: '杯', unitG: 80 },
+      { keys: ['奶糖'], name: '奶糖', kcal100: 410, unit: '颗', unitG: 5 },
+      { keys: ['核桃'], name: '核桃', kcal100: 654, unit: '个', unitG: 6 },
+      { keys: ['腰果'], name: '腰果', kcal100: 553, unit: '把', unitG: 20 },
+      { keys: ['开心果'], name: '开心果', kcal100: 562, unit: '把', unitG: 20 },
+      { keys: ['瓜子'], name: '瓜子', kcal100: 615, unit: '把', unitG: 20 },
+      { keys: ['花生'], name: '花生', kcal100: 567, unit: '把', unitG: 25 },
+      { keys: ['坚果', '杏仁', '巴旦木'], name: '坚果', kcal100: 580, unit: '把', unitG: 20 },
+      { keys: ['饼干'], name: '饼干', kcal100: 450, unit: '片', unitG: 10 }
+    ];
+
+    function todayStr() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    }
+    function loadRecords() {
+      try { return JSON.parse(localStorage.getItem(RECORDS_KEY) || '[]'); }
+      catch { return []; }
+    }
+    function saveRecords(list) {
+      localStorage.setItem(RECORDS_KEY, JSON.stringify(list));
+    }
+    function getTarget() {
+      return Number(localStorage.getItem(TARGET_KEY)) || 1800;
+    }
+    function editTarget() {
+      const val = prompt('设置每日目标热量（kcal）：', String(getTarget()));
+      if (!val) return;
+      const num = parseInt(val, 10);
+      if (num >= 500 && num <= 10000) {
+        localStorage.setItem(TARGET_KEY, String(num));
+        render();
+      } else {
+        alert('请输入 500～10000 之间的数字');
+      }
+    }
+    function setMeal(m) {
+      currentMeal = m;
+      document.querySelectorAll('.meal-tabs button').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.meal === m);
+      });
+    }
+    function cnNumToFloat(str) {
+      const map = { '半': 0.5, '一': 1, '两': 2, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10 };
+      if (!str) return 1;
+      if (map[str] !== undefined) return map[str];
+      const n = parseFloat(str);
+      return isNaN(n) ? 1 : n;
+    }
+    function parseFoodText(raw) {
+      const text = raw.trim();
+      if (!text) return null;
+
+      let bestMatch = null;
+      for (const item of FOOD_DB) {
+        for (const k of item.keys) {
+          if (text.includes(k)) {
+            if (!bestMatch || k.length > bestMatch.keyLen) {
+              bestMatch = { food: item, keyLen: k.length };
+            }
+          }
+        }
+      }
+      if (!bestMatch) return { matched: false, raw: text };
+      const food = bestMatch.food;
+
+      const gMatch = text.match(/(\d+(?:\.\d+)?)\s*(g|G|克|ml|ML|毫升)/);
+      if (gMatch) {
+        const grams = parseFloat(gMatch[1]);
+        const kcal = Math.round((food.kcal100 * grams) / 100);
+        return { matched: true, label: `${food.name} ${grams}g`, kcal, detail: `按 ${food.kcal100} kcal/100g 估算` };
+      }
+      const qMatch = text.match(/(\d+(?:\.\d+)?|[半一两二三四五六七八九十])/);
+      const qty = qMatch ? cnNumToFloat(qMatch[1]) : 1;
+      const grams = Math.round(food.unitG * qty);
+      const kcal = Math.round((food.kcal100 * grams) / 100);
+      return { matched: true, label: `${food.name} × ${qty}${food.unit}`, kcal, detail: `约 ${grams}g（${food.kcal100} kcal/100g）` };
+    }
+    function fillExample(txt) {
+      document.getElementById('quickInput').value = txt;
+      onQuickInput();
+    }
+    function onQuickInput() {
+      const val = document.getElementById('quickInput').value;
+      const box = document.getElementById('previewBox');
+      if (!val.trim()) {
+        box.style.display = 'none';
+        return;
+      }
+      const res = parseFoodText(val);
+      box.style.display = 'block';
+      if (res && res.matched) {
+        box.classList.remove('warn');
+        box.innerHTML = `✅ 已匹配：<strong>${res.label}</strong> ≈ <strong>${res.kcal} kcal</strong><br><span style="color:#4b5563">${res.detail}（可在下方直接微调）</span>`;
+        document.getElementById('customName').value = res.label;
+        document.getElementById('customKcal').value = res.kcal;
+      } else {
+        box.classList.add('warn');
+        box.innerHTML = `未在内置词库中找到“${res.raw}”，请在下方手动填热量后记入。`;
+        document.getElementById('customName').value = res.raw;
+        document.getElementById('customKcal').value = '';
+      }
+    }
+    function addRecord() {
+      const name = document.getElementById('customName').value.trim() || document.getElementById('quickInput').value.trim();
+      const kcal = Math.round(parseFloat(document.getElementById('customKcal').value));
+      if (!name) return alert('请先输入食物名称');
+      if (isNaN(kcal) || kcal < 0) return alert('请输入有效的热量数字');
+
+      const date = document.getElementById('currentDate').value || todayStr();
+      const list = loadRecords();
+      list.push({ id: String(Date.now()), date, meal: currentMeal, name, kcal });
+      saveRecords(list);
+
+      document.getElementById('quickInput').value = '';
+      document.getElementById('customName').value = '';
+      document.getElementById('customKcal').value = '';
+      document.getElementById('previewBox').style.display = 'none';
+      render();
+    }
+    function delRecord(id) {
+      if (!confirm('删除这条饮食记录？')) return;
+      saveRecords(loadRecords().filter(r => r.id !== id));
+      render();
+    }
+    function clearToday() {
+      const date = document.getElementById('currentDate').value || todayStr();
+      if (!confirm(`确定清空 ${date} 的全部饮食记录？`)) return;
+      saveRecords(loadRecords().filter(r => r.date !== date));
+      render();
+    }
+    function exportCSV() {
+      const list = loadRecords();
+      if (!list.length) return alert('暂无记录可导出');
+      const rows = [['日期', '餐次', '食物', '热量(kcal)']];
+      list.forEach(r => rows.push([r.date, r.meal, `"${(r.name||'').replace(/"/g,'""')}"`, r.kcal]));
+      const csv = '\uFEFF' + rows.map(row => row.join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `饮食热量_${todayStr()}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+    function render() {
+      const date = document.getElementById('currentDate').value || todayStr();
+      const target = getTarget();
+      const dayList = loadRecords().filter(r => r.date === date);
+      const total = dayList.reduce((s, r) => s + r.kcal, 0);
+      const remain = target - total;
+
+      document.getElementById('sumTarget').textContent = target;
+      document.getElementById('sumIn').textContent = total;
+      document.getElementById('remainLabel').textContent = remain >= 0 ? '还可吃' : '已超出';
+      const remEl = document.getElementById('sumRemain');
+      remEl.textContent = Math.abs(remain);
+      remEl.className = 'val ' + (remain >= 0 ? '' : 'red');
+
+      const pct = Math.min(100, target ? Math.round((total / target) * 100) : 0);
+      const bar = document.getElementById('progressBar');
+      bar.style.width = pct + '%';
+      bar.classList.toggle('over', remain < 0);
+
+      const box = document.getElementById('listBox');
+      if (!dayList.length) {
+        box.innerHTML = '<div class="item-sub" style="padding:10px 0;">今天还没有记录，试试上面输入“1杯珍珠奶茶”或“1块芝士蛋糕”吧。</div>';
+        return;
+      }
+      box.innerHTML = MEALS.map(meal => {
+        const items = dayList.filter(r => r.meal === meal);
+        if (!items.length) return '';
+        const subTotal = items.reduce((s, r) => s + r.kcal, 0);
+        return `
+          <div class="meal-group-title"><span>${meal}</span><span>${subTotal} kcal</span></div>
+          ${items.map(r => `
+            <div class="item">
+              <div class="item-title">${r.name}</div>
+              <div class="item-right">
+                <span class="kcal">${r.kcal} kcal</span>
+                <button class="del-btn" onclick="delRecord('${r.id}')">删除</button>
+              </div>
+            </div>
+          `).join('')}
+        `;
+      }).join('');
+    }
+
+    document.getElementById('currentDate').value = todayStr();
+    render();
+  </script>
+</body>
+</html>
